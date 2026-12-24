@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>ログイン</title>
+<script src="spec/login.js"></script>
+<style>
+body { margin: 0; font-family: sans-serif; background: #f3f4f6; }
+main { max-width: 360px; margin: 48px auto; padding: 24px; background: #fff; border-radius: 8px; }
+label { display: block; margin-bottom: 16px; }
+input { display: block; box-sizing: border-box; width: 100%; padding: 8px; }
+button { padding: 8px 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ログイン</h1>
+  <label>ログインID <input type="email" data-spec="login-id"></label>
+  <label>パスワード <input type="password" data-spec="password"></label>
+  <button type="button" data-spec="login-button">ログイン</button>
+  <p><a href="#" id="reset" data-spec="reset-link">パスワードを忘れた方</a></p>
+  <h2>お知らせ</h2>
+  <ul>
+    <li data-spec="notice">システムメンテナンスのお知らせ</li>
+    <li data-spec="notice">利用規約の改定について</li>
+    <li data-spec="notice">年末年始の営業について</li>
+  </ul>
+  <!-- 仕様書に書かれていないキーの例 -->
+  <p><a href="#" data-spec="help-link">ヘルプ</a></p>
+</main>
+<dialog id="reset-dialog">
+  <h2>パスワードの再設定</h2>
+  <label>メールアドレス <input type="email"></label>
+  <button type="button" data-spec="reset-send">送信</button>
+  <button type="button" id="reset-close">閉じる</button>
+</dialog>
+<script>
+const dialog = document.getElementById("reset-dialog");
+document.getElementById("reset").onclick = (e) => { e.preventDefault(); dialog.showModal(); };
+document.getElementById("reset-close").onclick = () => dialog.close();
+</script>
+</body>
+</html>
