@@ -1,0 +1,146 @@
+# mock-spec
+
+HTMLモックを画面仕様書にするライブラリです。YAMLに書いた仕様を、モックの上に重ねて表示します。
+
+![仕様の説明を開いたログイン画面](docs/images/screenshot.png)
+
+- モックの要素にアイコンが付き、クリックするとその要素の仕様を表示します
+- 画面の仕様を表で一覧できます
+- 仕様はYAMLなので、gitで変更履歴を追えます
+- 閲覧に必要なのはブラウザだけです。HTMLファイルを直接開いても動きます
+
+## サンプルを見る
+
+このリポジトリを取得し、[examples/login/mock/login.html](examples/login/mock/login.html) をブラウザで開いてください。画面右下のボタンで操作します。
+
+| ボタン | 動き |
+|---|---|
+| 一覧 | 画面の仕様を表で表示する。行をクリックすると、対象の要素を強調する |
+| 全て開く / 全て閉じる | 要素の説明をまとめて開閉する |
+| 仕様 | アイコンの表示/非表示を切り替える |
+
+`!` のアイコンは、仕様書に書かれていない要素を表します。
+
+## インストール
+
+YAMLを変換するCLI `mock-spec` を、ソースからビルドします。Rust(最新の安定版)、Node.js、npmが必要です。動作対象はLinux(x64)で、WindowsではWSLを使ってください。
+
+```sh
+cd web && npm ci && npm run build && cd ..
+cargo install --path cli
+```
+
+## 使い方
+
+### 1. モックの要素にキーを付ける
+
+`data-spec` 属性でキーを付け、画面の仕様を読み込む `<script>` を1つ書きます。
+
+```html
+<script src="spec/login.js"></script>
+
+<button data-spec="login-button">ログイン</button>
+```
+
+### 2. 仕様をYAMLに書く
+
+1画面につき1ファイルとし、`specs/login.yaml` のように置きます。ファイル名が、出力されるJavaScriptの名前になります。
+
+```yaml
+screen:
+  name: ログイン画面
+  description: 会員がログインするための画面。
+
+elements:
+  login-button:
+    description: |
+      押下すると認証を行う。
+
+      - 失敗時はエラーを表示する
+    種別: ボタン
+```
+
+| 項目 | 内容 |
+|---|---|
+| `name` | 名称。`screen` では必須。要素では省略でき、書いても画面には表示されない |
+| `description` | 説明。Markdownで書ける |
+| その他 | 「種別」など自由に追加できる。一覧では列になる |
+
+### 3. 変換する
+
+```sh
+mock-spec build specs --out mock/spec
+```
+
+`--out` には、HTMLの `<script>` から参照するフォルダを指定します。`--watch` を付けると、YAMLを保存するたびに変換します。変換後は、ブラウザを再読み込みしてください。
+
+### 4. 渡す
+
+モックのフォルダを、出力されたJavaScriptごと渡します。受け取った人は、HTMLを開くだけで仕様を見られます。
+
+## 複数の画面で使う要素
+
+ヘッダーなどの仕様は `specs/_common.yaml` に書きます。同じキーの要素がある画面では、画面ごとのYAMLに何も書かなくても表示されます。
+
+```yaml
+elements:
+  site-logo:
+    description: 押下するとトップ画面へ遷移する。
+    種別: リンク
+    活性条件: 常に活性
+```
+
+画面によって内容が異なる場合は、画面のYAMLに `extends` と、異なる項目だけを書きます。
+
+```yaml
+elements:
+  site-logo:
+    extends: site-logo
+    活性条件: 常に非活性
+```
+
+`extends` を書かずに共通ファイルと同じキーを使うと、変換時にエラーになります。
+
+## 項目の規則
+
+`specs/_config.yaml` で、プロジェクトごとの規則を指定できます。違反があると、変換時にエラーになります。
+
+```yaml
+elements:
+  種別:
+    required: true
+    values: [テキスト入力, ボタン, リンク]
+  最大文字数:
+    required_when:
+      種別: [テキスト入力]
+```
+
+| 規則 | 意味 |
+|---|---|
+| `required: true` | 必ず書く |
+| `required_when` | ほかの項目が、指定したいずれかの値の場合は必ず書く。複数の項目を指定した場合は、すべて満たすとき |
+| `values` | 書ける値を、指定したもののいずれかに限る |
+
+画面全体の情報に規則を付けるときは、`elements` の代わりに `screen` の下に書きます。
+
+## 対応ブラウザ
+
+Chromeの最新版で動作を確認しています。Edge、Firefox、Safariの最新版も対象ですが、動作は未確認です。
+
+## 開発
+
+| フォルダ | 内容 |
+|---|---|
+| `cli/` | YAMLを検証して変換するCLI(Rust) |
+| `web/` | モックに仕様を表示するライブラリ(TypeScript)。ビルド結果はCLIに内蔵される |
+| `examples/` | サンプル |
+
+`web/` を変更したら、`npm run build` の後にCLIをビルドし直してください。
+
+```sh
+cd web && npm ci && npm run build && cd ..
+cargo test --manifest-path cli/Cargo.toml
+cargo run --manifest-path cli/Cargo.toml -- build examples/login/specs --out examples/login/mock/spec
+```
+
+要件と決定事項は [docs/requirements.md](docs/requirements.md) にあります。
