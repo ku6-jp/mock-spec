@@ -6,13 +6,15 @@ use std::{
     process::ExitCode,
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
-use spec::Spec;
+use spec::{Common, Spec};
 
 /// 表示用ライブラリ。web/ でビルドしたものを実行ファイルに内蔵する。
 const LIBRARY: &str = include_str!("../../web/dist/mock-spec.js");
 const LIBRARY_NAME: &str = "mock-spec";
+/// 共通ファイルの名前(拡張子を除く)
+const COMMON_NAME: &str = "_common";
 
 /// 仕様書(YAML)を、モックに表示するためのJavaScriptに変換する
 #[derive(Parser)]
@@ -50,21 +52,22 @@ fn main() -> ExitCode {
 
 /// 1つでも誤りがあれば、何も出力しない。
 fn build(specs: &Path, out: &Path) -> Result<usize> {
+    let (common_files, screen_files): (Vec<_>, Vec<_>) = yaml_files(specs)?
+        .into_iter()
+        .partition(|path| path.file_stem().is_some_and(|name| name == COMMON_NAME));
+    let common = match common_files.first() {
+        Some(path) => Common::parse(&read(path)?).map_err(|e| invalid(&located(path, &e)))?,
+        None => Common::default(),
+    };
+
     let mut screens = Vec::new();
     let mut errors = Vec::new();
-    for path in yaml_files(specs)? {
+    for path in &screen_files {
         let name = path
             .file_stem()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        if name == "_common" {
-            errors.push(format!(
-                "{}: 共通ファイルにはまだ対応していません",
-                path.display()
-            ));
-            continue;
-        }
         if name == LIBRARY_NAME {
             errors.push(format!(
                 "{}: 表示用ライブラリと同じ名前は使えません",
@@ -72,17 +75,16 @@ fn build(specs: &Path, out: &Path) -> Result<usize> {
             ));
             continue;
         }
-        let yaml = fs::read_to_string(&path).with_context(|| path.display().to_string())?;
-        match Spec::parse(&yaml) {
+        match Spec::parse(&read(path)?, &common) {
             Ok(spec) => screens.push((name, spec.to_javascript())),
-            Err(e) => errors.extend(e.iter().map(|e| format!("{}: {e}", path.display()))),
+            Err(e) => errors.extend(located(path, &e)),
         }
     }
     if !errors.is_empty() {
-        bail!("仕様書に誤りがあります\n{}", errors.join("\n"));
+        return Err(invalid(&errors));
     }
     if screens.is_empty() {
-        bail!("{} にYAMLファイルがありません", specs.display());
+        bail!("{} に画面のYAMLファイルがありません", specs.display());
     }
 
     fs::create_dir_all(out).with_context(|| out.display().to_string())?;
@@ -91,6 +93,17 @@ fn build(specs: &Path, out: &Path) -> Result<usize> {
     }
     write(&out.join(format!("{LIBRARY_NAME}.js")), LIBRARY)?;
     Ok(screens.len())
+}
+
+fn invalid(errors: &[String]) -> anyhow::Error {
+    anyhow!("仕様書に誤りがあります\n{}", errors.join("\n"))
+}
+
+fn located(path: &Path, errors: &[String]) -> Vec<String> {
+    errors
+        .iter()
+        .map(|e| format!("{}: {e}", path.display()))
+        .collect()
 }
 
 fn yaml_files(dir: &Path) -> Result<Vec<PathBuf>> {
@@ -105,6 +118,10 @@ fn yaml_files(dir: &Path) -> Result<Vec<PathBuf>> {
     }
     files.sort();
     Ok(files)
+}
+
+fn read(path: &Path) -> Result<String> {
+    fs::read_to_string(path).with_context(|| path.display().to_string())
 }
 
 fn write(path: &Path, content: &str) -> Result<()> {

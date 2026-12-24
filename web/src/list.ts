@@ -9,10 +9,12 @@ export class ListPanel {
   readonly el = h("section", "list");
   private readonly body = h("div", "body");
   private readonly rows = new Map<string, { row: HTMLElement; status: HTMLElement }>();
+  /** 自由項目の列。使っている行が1つもない列は隠す */
+  private readonly columns = new Map<string, { cells: HTMLElement[]; keys: string[] }>();
 
   /** onSelect には、選択を解除したときは null を渡す */
   constructor(
-    spec: Spec,
+    private readonly spec: Spec,
     private readonly onSelect: (key: string | null) => void,
     onClose: () => void,
   ) {
@@ -26,9 +28,16 @@ export class ListPanel {
     this.el.append(header, this.body);
   }
 
-  setStatus(key: string, status: Status): void {
-    const cell = this.rows.get(key)!.status;
-    if (cell.textContent !== status) cell.textContent = status;
+  setStatuses(statuses: Map<string, Status>): void {
+    for (const [key, { row, status: cell }] of this.rows) {
+      const status = statuses.get(key)!;
+      if (cell.textContent !== status) cell.textContent = status;
+      row.hidden = status === "要素なし" && this.spec.elements[key]!.common === true;
+    }
+    for (const { cells, keys } of this.columns.values()) {
+      const hidden = keys.every((key) => this.rows.get(key)!.row.hidden);
+      for (const cell of cells) cell.hidden = hidden;
+    }
   }
 
   select(selected: string | null): void {
@@ -44,24 +53,31 @@ export class ListPanel {
 
   private table(spec: Spec): HTMLTableElement {
     const entries = Object.entries(spec.elements);
-    const labels = [...new Set(entries.flatMap(([, entry]) => entry.fields.map(([label]) => label)))];
+    for (const [key, entry] of entries) {
+      for (const [label] of entry.fields) {
+        const column = this.columns.get(label);
+        if (column) column.keys.push(key);
+        else this.columns.set(label, { cells: [], keys: [key] });
+      }
+    }
 
     const head = h("tr");
-    for (const label of ["キー", "状態", "説明", ...labels]) {
+    for (const label of ["キー", "状態", "説明", ...this.columns.keys()]) {
       const cell = h("th", "", label);
       cell.scope = "col";
       head.append(cell);
+      this.columns.get(label)?.cells.push(cell);
     }
     const thead = h("thead");
     thead.append(head);
     const tbody = h("tbody");
-    for (const [key, entry] of entries) tbody.append(this.row(key, entry, labels));
+    for (const [key, entry] of entries) tbody.append(this.row(key, entry));
     const table = h("table", "specs");
     table.append(thead, tbody);
     return table;
   }
 
-  private row(key: string, entry: Entry, labels: string[]): HTMLTableRowElement {
+  private row(key: string, entry: Entry): HTMLTableRowElement {
     const row = h("tr");
     row.ariaSelected = "false";
     row.addEventListener("click", (e) => {
@@ -78,7 +94,11 @@ export class ListPanel {
     row.append(keyCell, status, description);
 
     const values = new Map(entry.fields);
-    for (const label of labels) row.append(h("td", "value", values.get(label)));
+    for (const [label, { cells }] of this.columns) {
+      const cell = h("td", "value", values.get(label));
+      cells.push(cell);
+      row.append(cell);
+    }
     this.rows.set(key, { row, status });
     return row;
   }

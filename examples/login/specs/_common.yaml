@@ -1,0 +1,11 @@
+# 複数の画面で使う要素の仕様
+elements:
+  site-logo:
+    description: 押下するとトップ画面へ遷移する。
+    種別: リンク
+    活性条件: 常に活性
+
+  header-search:
+    description: 全商品を対象に、商品名で検索する。
+    種別: テキスト入力
+    最大文字数: 50

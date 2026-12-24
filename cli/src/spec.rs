@@ -30,26 +30,92 @@ struct Entry {
     name: Option<String>,
     description_html: String,
     fields: Vec<(String, String)>,
+    /// 共通ファイルだけに書かれた要素か。その画面で使っていなければ、一覧に載せない。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    common: bool,
+}
+
+/// 複数の画面で使う要素の仕様。画面の仕様に取り込んで使う。
+#[derive(Default)]
+pub struct Common {
+    elements: IndexMap<String, RawEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCommon {
+    #[serde(default)]
+    elements: IndexMap<String, RawEntry>,
+}
+
+impl Common {
+    pub fn parse(yaml: &str) -> Result<Self, Vec<String>> {
+        let RawCommon { elements } =
+            serde_saphyr::from_str(yaml).map_err(|e| vec![e.to_string()])?;
+        let errors: Vec<_> = elements
+            .iter()
+            .filter(|(_, entry)| entry.contains_key("extends"))
+            .map(|(key, _)| format!("elements.{key}: 共通ファイルでは extends を使えません"))
+            .collect();
+        if errors.is_empty() {
+            Ok(Self { elements })
+        } else {
+            Err(errors)
+        }
+    }
+
+    /// 画面ファイルの要素に `extends` があれば、共通ファイルの仕様に差分を重ねる。
+    fn resolve(&self, key: &str, mut entry: RawEntry) -> Result<RawEntry, String> {
+        let Some(base) = entry.shift_remove("extends") else {
+            if self.elements.contains_key(key) {
+                return Err(format!(
+                    "共通ファイルに同じキーがあります。共通の仕様を引き継ぐ場合は `extends: {key}` を書いてください"
+                ));
+            }
+            return Ok(entry);
+        };
+        let base = base.unwrap_or_default();
+        let Some(common) = self.elements.get(&base) else {
+            return Err(format!(
+                "extends に書かれた `{base}` が共通ファイルにありません"
+            ));
+        };
+        // 共通の項目の並びを保ったまま値を差し替え、新しい項目は後ろに加える
+        let mut merged = common.clone();
+        merged.extend(entry);
+        Ok(merged)
+    }
 }
 
 impl Spec {
-    /// YAMLを読み込んで検証する。問題があれば、見つかったものをすべて返す。
-    pub fn parse(yaml: &str) -> Result<Self, Vec<String>> {
+    /// YAMLを読み込んで検証し、共通の仕様を取り込む。問題があれば、見つかったものをすべて返す。
+    pub fn parse(yaml: &str, common: &Common) -> Result<Self, Vec<String>> {
         let raw: RawSpec = serde_saphyr::from_str(yaml).map_err(|e| vec![e.to_string()])?;
         let mut errors = Vec::new();
-        let screen = Entry::new("screen", raw.screen, &mut errors);
+
+        if raw.screen.contains_key("extends") {
+            errors.push("screen: extends は要素にだけ使えます".to_string());
+        }
+        let screen = Entry::new(raw.screen);
         if screen.name.as_deref().unwrap_or_default().trim().is_empty() {
             errors.push("screen: name(名称)がありません".to_string());
         }
-        let elements = raw
-            .elements
-            .into_iter()
-            .map(|(key, entry)| {
-                let mut entry = Entry::new(&format!("elements.{key}"), entry, &mut errors);
-                entry.name = None;
-                (key, entry)
-            })
-            .collect();
+
+        let mut elements = IndexMap::new();
+        for (key, entry) in raw.elements {
+            match common.resolve(&key, entry) {
+                Ok(entry) => {
+                    elements.insert(key, Entry::element(entry, false));
+                }
+                Err(e) => errors.push(format!("elements.{key}: {e}")),
+            }
+        }
+        for (key, entry) in &common.elements {
+            if !elements.contains_key(key) {
+                elements.insert(key.clone(), Entry::element(entry.clone(), true));
+            }
+        }
+
         if errors.is_empty() {
             Ok(Self { screen, elements })
         } else {
@@ -75,10 +141,7 @@ window.__MOCK_SPEC__ = {json};
 }
 
 impl Entry {
-    fn new(path: &str, mut raw: RawEntry, errors: &mut Vec<String>) -> Self {
-        if raw.contains_key("extends") {
-            errors.push(format!("{path}: extends にはまだ対応していません"));
-        }
+    fn new(mut raw: RawEntry) -> Self {
         let name = raw.shift_remove("name").flatten();
         let description = raw
             .shift_remove("description")
@@ -91,6 +154,15 @@ impl Entry {
                 .into_iter()
                 .map(|(k, v)| (k, v.unwrap_or_default()))
                 .collect(),
+            common: false,
+        }
+    }
+
+    fn element(raw: RawEntry, common: bool) -> Self {
+        Self {
+            name: None,
+            common,
+            ..Self::new(raw)
         }
     }
 }
@@ -113,13 +185,16 @@ mod tests {
     use super::*;
 
     fn errors(yaml: &str) -> String {
-        Spec::parse(yaml).unwrap_err().join("\n")
+        Spec::parse(yaml, &Common::default())
+            .unwrap_err()
+            .join("\n")
     }
 
     #[test]
     fn 自由項目は書いた順と表記のまま残る() {
         let spec = Spec::parse(
             "screen: {name: 画面}\nelements:\n  a:\n    種別: ボタン\n    name: A\n    桁: 001\n    必須: true\n    版: 1.10\n    備考:\n",
+            &Common::default(),
         )
         .unwrap();
         let fields: Vec<_> = spec.elements["a"]
@@ -152,19 +227,67 @@ mod tests {
     #[test]
     fn 名称は画面では必須で要素では省略できる() {
         assert!(errors("screen: {}").contains("screen: name"));
-        let js = |yaml| Spec::parse(yaml).unwrap().to_javascript();
+        let js = |yaml| {
+            Spec::parse(yaml, &Common::default())
+                .unwrap()
+                .to_javascript()
+        };
         let omitted = js("screen: {name: 画面}\nelements:\n  a: {description: x}\n");
         let named = js("screen: {name: 画面}\nelements:\n  a: {name: 名称, description: x}\n");
         assert_eq!(omitted, named);
     }
 
+    fn common() -> Common {
+        Common::parse("elements:\n  logo: {name: ロゴ, description: 共通, 種別: 画像, 条件: 常に}\n  menu: {種別: 一覧}\n").unwrap()
+    }
+
+    fn fields(entry: &Entry) -> Vec<(&str, &str)> {
+        entry
+            .fields
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect()
+    }
+
     #[test]
-    fn 誤りをすべて報告する() {
-        let e = errors("screen: {}\nelements:\n  a: {extends: b}\n");
+    fn extendsは共通の仕様に差分を重ねる() {
+        let spec = Spec::parse(
+            "screen: {name: 画面}\nelements:\n  logo: {extends: logo, 備考: 差分, 条件: 時々}\n  sub: {extends: logo, description: 別}\n",
+            &common(),
+        )
+        .unwrap();
+        let logo = &spec.elements["logo"];
+        assert_eq!(
+            fields(logo),
+            [("種別", "画像"), ("条件", "時々"), ("備考", "差分")]
+        );
+        assert_eq!(logo.description_html, "<p>共通</p>\n");
+        assert!(!logo.common);
+        assert_eq!(spec.elements["sub"].description_html, "<p>別</p>\n");
+        assert_eq!(
+            fields(&spec.elements["sub"]),
+            [("種別", "画像"), ("条件", "常に")]
+        );
+        // 画面ファイルにない共通の仕様も、印を付けて取り込む
+        assert!(spec.elements["menu"].common);
+        assert_eq!(spec.elements.len(), 3);
+    }
+
+    #[test]
+    fn 共通ファイルに関する誤りを報告する() {
+        let error = |yaml: &str| Spec::parse(yaml, &common()).unwrap_err().join("\n");
+        let e = error(
+            "screen: {}\nelements:\n  logo: {種別: x}\n  a: {extends: b}\n  b: {種別: y}\n  c: {extends: }\n",
+        );
+        assert_eq!(e.lines().count(), 4, "{e}");
         assert!(
-            e.contains("screen: name") && e.contains("elements.a: extends"),
+            e.contains("screen: name") && e.contains("elements.logo: 共通ファイルに同じキー"),
             "{e}"
         );
+        assert!(e.contains("elements.a: extends に書かれた `b`"), "{e}");
+        assert!(error("screen: {name: x, extends: logo}").contains("screen: extends"));
+        assert!(Common::parse("elements:\n  a: {extends: b}\n  b: {}").is_err());
+        assert!(Common::parse("screen: {name: x}\nelements: {}").is_err());
     }
 
     #[test]

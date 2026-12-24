@@ -6,6 +6,19 @@ window.__MOCK_SPEC__ = {
     "fields": []
   },
   "elements": {
+    "site-logo": {
+      "descriptionHtml": "<p>押下するとトップ画面へ遷移する。</p>\n",
+      "fields": [
+        [
+          "種別",
+          "リンク"
+        ],
+        [
+          "活性条件",
+          "常に非活性"
+        ]
+      ]
+    },
     "login-id": {
       "descriptionHtml": "<p>会員登録時のメールアドレスを入力する。</p>\n",
       "fields": [
@@ -80,6 +93,20 @@ window.__MOCK_SPEC__ = {
           "ボタン"
         ]
       ]
+    },
+    "header-search": {
+      "descriptionHtml": "<p>全商品を対象に、商品名で検索する。</p>\n",
+      "fields": [
+        [
+          "種別",
+          "テキスト入力"
+        ],
+        [
+          "最大文字数",
+          "50"
+        ]
+      ],
+      "common": true
     }
   }
 };

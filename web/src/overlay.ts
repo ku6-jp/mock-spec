@@ -1,6 +1,6 @@
 import { h, place, setStyle } from "./dom";
 import { clamp, findPlace, type Point } from "./layout";
-import { describe, ListPanel } from "./list";
+import { describe, ListPanel, type Status } from "./list";
 import type { Entry, Spec } from "./spec";
 import { css } from "./style";
 import { isRendered, visibleRect } from "./visibility";
@@ -197,10 +197,12 @@ export class Overlay {
     const bottom = open && !this.list.el.classList.contains("top") ? this.list.el.offsetHeight : 0;
     setStyle(this.toolbar, "bottom", `${bottom + 12}px`);
     if (!open) return;
+    const statuses = new Map<string, Status>();
     for (const key of Object.keys(this.spec.elements)) {
       const rendered = present.get(key);
-      this.list.setStatus(key, rendered === undefined ? "要素なし" : rendered ? "" : "非表示");
+      statuses.set(key, rendered === undefined ? "要素なし" : rendered ? "" : "非表示");
     }
+    this.list.setStatuses(statuses);
   }
 
   private addIcon(key: string): HTMLButtonElement {

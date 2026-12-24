@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>トップ</title>
+<script src="spec/top.js"></script>
+<style>
+body { margin: 0; font-family: sans-serif; }
+header { display: flex; align-items: center; gap: 24px; padding: 12px; background: #f3f4f6; }
+main { padding: 24px; }
+</style>
+</head>
+<body>
+<header>
+  <a href="top.html" data-spec="site-logo">Sample Shop</a>
+  <input type="search" placeholder="商品を検索" data-spec="header-search">
+</header>
+<main>
+  <h1>おすすめ</h1>
+  <ul data-spec="recommend"><li>商品A</li><li>商品B</li><li>商品C</li><li>商品D</li></ul>
+</main>
+</body>
+</html>

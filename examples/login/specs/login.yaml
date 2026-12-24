@@ -3,6 +3,11 @@ screen:
   description: 会員がログインするための画面。
 
 elements:
+  # 共通ファイルの仕様を引き継ぎ、この画面で異なる項目だけを書く
+  site-logo:
+    extends: site-logo
+    活性条件: 常に非活性
+
   login-id:
     description: 会員登録時のメールアドレスを入力する。
     種別: テキスト入力
