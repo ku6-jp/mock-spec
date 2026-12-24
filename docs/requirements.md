@@ -200,6 +200,7 @@ specs/                 mock/
   - `file://` ではES Modulesを読み込めないため、通常のスクリプト形式にする
 - CLIはRustで書き、Linux(x64)向けの実行ファイルとして提供する(WSL、開発コンテナ、CIでの利用を含む)
 - CLIはGitHub Releasesで配布する
+  - Linuxの種類やバージョンによらず動くよう、静的リンクした実行ファイルにする
 - ビルド済みのブラウザ用JavaScriptをCLIに内蔵し、変換時に仕様のJavaScriptと一緒に出力する
 
 ### 閲覧者と受け渡し

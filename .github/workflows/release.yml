@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # Releasesの作成に必要
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: タグとCLIのバージョンの一致を確認
+        run: |
+          version="v$(cargo metadata --locked --no-deps --format-version 1 --manifest-path cli/Cargo.toml | jq -r '.packages[0].version')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::タグは $GITHUB_REF_NAME ですが、cli/Cargo.toml のバージョンは $version です"
+            exit 1
+          fi
+
+      - name: 配布物の作成
+        run: scripts/package.sh
+
+      - name: Releasesに公開
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/mock-spec-linux-x64.tar.gz --verify-tag --generate-notes

@@ -23,12 +23,28 @@ HTMLモックを画面仕様書にするライブラリです。YAMLに書いた
 
 ## インストール
 
-YAMLを変換するCLI `mock-spec` を、ソースからビルドします。Rust(最新の安定版)、Node.js、npmが必要です。動作対象はLinux(x64)で、WindowsではWSLを使ってください。
+YAMLを変換するCLI `mock-spec` を使います。動作対象はLinux(x64)で、WindowsではWSLを使ってください。
+
+[Releases](../../releases/latest)から `mock-spec-linux-x64.tar.gz` をダウンロードし、展開した実行ファイルをPATHの通ったフォルダに置きます。
+
+```sh
+tar -xzf mock-spec-linux-x64.tar.gz
+mkdir -p ~/.local/bin
+cp mock-spec-linux-x64/mock-spec ~/.local/bin/
+mock-spec --version
+```
+
+<details>
+<summary>ソースからビルドする場合</summary>
+
+Rust(最新の安定版)、Node.js、npmが必要です。
 
 ```sh
 cd web && npm ci && npm run build && cd ..
 cargo install --path cli
 ```
+
+</details>
 
 ## 使い方
 
@@ -149,6 +165,15 @@ cargo run --manifest-path cli/Cargo.toml -- build examples/login/specs --out exa
 npx playwright install chromium --only-shell   # 初回だけ
 npm test
 ```
+
+GitHubにpushすると、GitHub Actionsが同じテストを実行します。
+
+### リリース
+
+1. `cli/Cargo.toml` の `version` を上げ、`cargo check --manifest-path cli/Cargo.toml` で `Cargo.lock` に反映してコミットする
+2. 同じバージョンのタグを付けてpushする(例: `git tag v0.1.0 && git push origin v0.1.0`)
+
+テストに通ると、実行ファイルがReleasesに公開されます。
 
 要件と決定事項は [docs/requirements.md](docs/requirements.md) にあります。
 

@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call: # release.yml から呼び出す
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # CLIはブラウザ用ライブラリを内蔵するため、先にビルドする
+      - name: ブラウザ用ライブラリのビルド
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: CLIのテスト
+        working-directory: cli
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: ブラウザのテスト
+        working-directory: web
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npx playwright test

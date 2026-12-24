@@ -3,3 +3,4 @@ node_modules/
 /web/dist/
 /web/.test-site/
 /web/test-results/
+/dist/
