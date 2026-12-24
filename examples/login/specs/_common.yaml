@@ -8,4 +8,5 @@ elements:
   header-search:
     description: 全商品を対象に、商品名で検索する。
     種別: テキスト入力
+    必須: いいえ
     最大文字数: 50

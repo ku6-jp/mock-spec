@@ -4,8 +4,7 @@ use indexmap::IndexMap;
 use pulldown_cmark::{Event, Options, Parser, html};
 use serde::{Deserialize, Serialize};
 
-/// YAMLに書かれたままの項目。値が空の項目は `None` になる。
-type RawEntry = IndexMap<String, Option<String>>;
+use crate::config::{Config, RawEntry};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,14 +48,21 @@ struct RawCommon {
 }
 
 impl Common {
-    pub fn parse(yaml: &str) -> Result<Self, Vec<String>> {
+    /// 共通の仕様はそのまま表示されることもあるため、単独で規則を満たしている必要がある。
+    pub fn parse(yaml: &str, config: &Config) -> Result<Self, Vec<String>> {
         let RawCommon { elements } =
             serde_saphyr::from_str(yaml).map_err(|e| vec![e.to_string()])?;
-        let errors: Vec<_> = elements
-            .iter()
-            .filter(|(_, entry)| entry.contains_key("extends"))
-            .map(|(key, _)| format!("elements.{key}: 共通ファイルでは extends を使えません"))
-            .collect();
+        let mut errors = Vec::new();
+        for (key, entry) in &elements {
+            if entry.contains_key("extends") {
+                errors.push(format!(
+                    "elements.{key}: 共通ファイルでは extends を使えません"
+                ));
+            }
+            for e in config.elements.check(entry) {
+                errors.push(format!("elements.{key}: {e}"));
+            }
+        }
         if errors.is_empty() {
             Ok(Self { elements })
         } else {
@@ -88,13 +94,16 @@ impl Common {
 }
 
 impl Spec {
-    /// YAMLを読み込んで検証し、共通の仕様を取り込む。問題があれば、見つかったものをすべて返す。
-    pub fn parse(yaml: &str, common: &Common) -> Result<Self, Vec<String>> {
+    /// YAMLを読み込み、共通の仕様を取り込んで検証する。問題があれば、見つかったものをすべて返す。
+    pub fn parse(yaml: &str, common: &Common, config: &Config) -> Result<Self, Vec<String>> {
         let raw: RawSpec = serde_saphyr::from_str(yaml).map_err(|e| vec![e.to_string()])?;
         let mut errors = Vec::new();
 
         if raw.screen.contains_key("extends") {
             errors.push("screen: extends は要素にだけ使えます".to_string());
+        }
+        for e in config.screen.check(&raw.screen) {
+            errors.push(format!("screen: {e}"));
         }
         let screen = Entry::new(raw.screen);
         if screen.name.as_deref().unwrap_or_default().trim().is_empty() {
@@ -105,6 +114,9 @@ impl Spec {
         for (key, entry) in raw.elements {
             match common.resolve(&key, entry) {
                 Ok(entry) => {
+                    for e in config.elements.check(&entry) {
+                        errors.push(format!("elements.{key}: {e}"));
+                    }
                     elements.insert(key, Entry::element(entry, false));
                 }
                 Err(e) => errors.push(format!("elements.{key}: {e}")),
@@ -185,7 +197,7 @@ mod tests {
     use super::*;
 
     fn errors(yaml: &str) -> String {
-        Spec::parse(yaml, &Common::default())
+        Spec::parse(yaml, &Common::default(), &Config::default())
             .unwrap_err()
             .join("\n")
     }
@@ -194,7 +206,7 @@ mod tests {
     fn 自由項目は書いた順と表記のまま残る() {
         let spec = Spec::parse(
             "screen: {name: 画面}\nelements:\n  a:\n    種別: ボタン\n    name: A\n    桁: 001\n    必須: true\n    版: 1.10\n    備考:\n",
-            &Common::default(),
+            &Common::default(), &Config::default(),
         )
         .unwrap();
         let fields: Vec<_> = spec.elements["a"]
@@ -228,7 +240,7 @@ mod tests {
     fn 名称は画面では必須で要素では省略できる() {
         assert!(errors("screen: {}").contains("screen: name"));
         let js = |yaml| {
-            Spec::parse(yaml, &Common::default())
+            Spec::parse(yaml, &Common::default(), &Config::default())
                 .unwrap()
                 .to_javascript()
         };
@@ -238,7 +250,7 @@ mod tests {
     }
 
     fn common() -> Common {
-        Common::parse("elements:\n  logo: {name: ロゴ, description: 共通, 種別: 画像, 条件: 常に}\n  menu: {種別: 一覧}\n").unwrap()
+        Common::parse("elements:\n  logo: {name: ロゴ, description: 共通, 種別: 画像, 条件: 常に}\n  menu: {種別: 一覧}\n", &Config::default()).unwrap()
     }
 
     fn fields(entry: &Entry) -> Vec<(&str, &str)> {
@@ -254,6 +266,7 @@ mod tests {
         let spec = Spec::parse(
             "screen: {name: 画面}\nelements:\n  logo: {extends: logo, 備考: 差分, 条件: 時々}\n  sub: {extends: logo, description: 別}\n",
             &common(),
+            &Config::default(),
         )
         .unwrap();
         let logo = &spec.elements["logo"];
@@ -275,7 +288,11 @@ mod tests {
 
     #[test]
     fn 共通ファイルに関する誤りを報告する() {
-        let error = |yaml: &str| Spec::parse(yaml, &common()).unwrap_err().join("\n");
+        let error = |yaml: &str| {
+            Spec::parse(yaml, &common(), &Config::default())
+                .unwrap_err()
+                .join("\n")
+        };
         let e = error(
             "screen: {}\nelements:\n  logo: {種別: x}\n  a: {extends: b}\n  b: {種別: y}\n  c: {extends: }\n",
         );
@@ -286,8 +303,10 @@ mod tests {
         );
         assert!(e.contains("elements.a: extends に書かれた `b`"), "{e}");
         assert!(error("screen: {name: x, extends: logo}").contains("screen: extends"));
-        assert!(Common::parse("elements:\n  a: {extends: b}\n  b: {}").is_err());
-        assert!(Common::parse("screen: {name: x}\nelements: {}").is_err());
+        assert!(
+            Common::parse("elements:\n  a: {extends: b}\n  b: {}", &Config::default()).is_err()
+        );
+        assert!(Common::parse("screen: {name: x}\nelements: {}", &Config::default()).is_err());
     }
 
     #[test]
@@ -297,5 +316,20 @@ mod tests {
         errors("screen: {name: x}\nelements:\n  a: {name: 1}\n  a: {name: 2}");
         errors("screen: {name: x}\nelements:\n  a: {name: a, 種別: [x, y]}");
         errors("screen: {name: x}\nelements:\n  a: {name: a, extends: b}");
+    }
+
+    #[test]
+    fn 規則は共通の仕様を引き継いだ結果に適用する() {
+        let config = Config::parse(
+            "screen: {担当: {required: true}}\nelements: {種別: {required: true, values: [画像]}}",
+        )
+        .unwrap();
+        let common = Common::parse("elements: {logo: {種別: 画像}}", &config).unwrap();
+        let parse = |yaml| Spec::parse(yaml, &common, &config);
+        assert!(parse("screen: {name: x, 担当: y}\nelements: {logo: {extends: logo}}").is_ok());
+        let e = parse("screen: {name: x}\nelements: {logo: {extends: logo, 種別: 絵}, a: {}}")
+            .unwrap_err();
+        assert_eq!(e.len(), 3, "{e:?}");
+        assert!(Common::parse("elements: {logo: {}}", &config).is_err());
     }
 }

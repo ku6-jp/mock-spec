@@ -102,6 +102,28 @@ elements:
     活性条件: 注文の編集中は非活性
 ```
 
+#### 項目の規則(設定ファイル)
+
+- プロジェクトごとの規則を、設定ファイル(`specs/_config.yaml`)に書く。設定ファイルは省略できる
+- `screen` と `elements` のそれぞれに、項目名ごとに次の規則を指定できる
+  - `required: true` : 必ず書く
+  - `required_when` : ほかの項目が、指定したいずれかの値の場合は必ず書く(複数の項目を指定した場合は、すべて満たすとき)
+  - `values` : 書ける値を、指定したもののいずれかに限る
+- 規則は `name` と `description` にも指定できる。規則のない項目は、今までどおり自由に書ける
+- 値が空の項目は、書かれていないものとして扱う
+- 規則は `extends` で引き継いだ結果に適用する。共通ファイルの仕様は、単独でも規則を満たす必要がある
+- 規則に反している場合は、変換時にエラーとする
+
+```yaml
+elements:
+  種別:
+    required: true
+    values: [テキスト入力, ボタン, リンク]
+  最大文字数:
+    required_when:
+      種別: [テキスト入力]
+```
+
 ### YAMLの読み込み
 
 - YAMLを正とし、付属のCLIでJavaScriptファイルに変換して、モックから `<script>` で読み込む
@@ -116,14 +138,17 @@ mock-spec build specs --out mock/spec          # 変換
 mock-spec build specs --out mock/spec --watch  # YAMLの保存時に自動で変換
 ```
 
+- `--watch` では、共通ファイルと設定ファイルの変更も対象とする
+- YAMLに誤りがある間は出力を更新せず、監視は続ける
+
 出力先には、画面ごとの仕様と、全画面で共用する表示用ライブラリが出力される
 
 ```
 specs/                 mock/
   _common.yaml           login.html
-  login.yaml             order.html
-  order.yaml             spec/
-                           login.js      ... 画面の仕様(共通ファイルの内容を含む)
+  _config.yaml           order.html
+  login.yaml             spec/
+  order.yaml               login.js      ... 画面の仕様(共通ファイルの内容を含む)
                            order.js
                            mock-spec.js  ... 表示用ライブラリ
 ```

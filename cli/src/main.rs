@@ -1,4 +1,6 @@
+mod config;
 mod spec;
+mod watch;
 
 use std::{
     fs,
@@ -8,6 +10,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Parser, Subcommand};
+use config::Config;
 use spec::{Common, Spec};
 
 /// 表示用ライブラリ。web/ でビルドしたものを実行ファイルに内蔵する。
@@ -15,6 +18,8 @@ const LIBRARY: &str = include_str!("../../web/dist/mock-spec.js");
 const LIBRARY_NAME: &str = "mock-spec";
 /// 共通ファイルの名前(拡張子を除く)
 const COMMON_NAME: &str = "_common";
+/// 設定ファイルの名前(拡張子を除く)
+const CONFIG_NAME: &str = "_config";
 
 /// 仕様書(YAML)を、モックに表示するためのJavaScriptに変換する
 #[derive(Parser)]
@@ -33,12 +38,24 @@ enum Command {
         /// JavaScriptの出力先フォルダ
         #[arg(long)]
         out: PathBuf,
+        /// 終了せずに監視を続け、YAMLが変わるたびに変換する
+        #[arg(long)]
+        watch: bool,
     },
 }
 
 fn main() -> ExitCode {
-    let Command::Build { specs, out } = Cli::parse().command;
-    match build(&specs, &out) {
+    let Command::Build { specs, out, watch } = Cli::parse().command;
+    if watch {
+        watch::run(&specs, || {
+            let _ = run(&specs, &out);
+        });
+    }
+    run(&specs, &out)
+}
+
+fn run(specs: &Path, out: &Path) -> ExitCode {
+    match build(specs, out) {
         Ok(count) => {
             println!("{count}画面を変換しました: {}", out.display());
             ExitCode::SUCCESS
@@ -52,17 +69,27 @@ fn main() -> ExitCode {
 
 /// 1つでも誤りがあれば、何も出力しない。
 fn build(specs: &Path, out: &Path) -> Result<usize> {
-    let (common_files, screen_files): (Vec<_>, Vec<_>) = yaml_files(specs)?
-        .into_iter()
-        .partition(|path| path.file_stem().is_some_and(|name| name == COMMON_NAME));
-    let common = match common_files.first() {
-        Some(path) => Common::parse(&read(path)?).map_err(|e| invalid(&located(path, &e)))?,
+    let mut files = yaml_files(specs)?;
+    let mut take = |name: &str| {
+        let i = files
+            .iter()
+            .position(|path| path.file_stem().is_some_and(|stem| stem == name))?;
+        Some(files.remove(i))
+    };
+    let config = match take(CONFIG_NAME) {
+        Some(path) => Config::parse(&read(&path)?).map_err(|e| invalid(&located(&path, &e)))?,
+        None => Config::default(),
+    };
+    let common = match take(COMMON_NAME) {
+        Some(path) => {
+            Common::parse(&read(&path)?, &config).map_err(|e| invalid(&located(&path, &e)))?
+        }
         None => Common::default(),
     };
 
     let mut screens = Vec::new();
     let mut errors = Vec::new();
-    for path in &screen_files {
+    for path in &files {
         let name = path
             .file_stem()
             .unwrap_or_default()
@@ -75,7 +102,7 @@ fn build(specs: &Path, out: &Path) -> Result<usize> {
             ));
             continue;
         }
-        match Spec::parse(&read(path)?, &common) {
+        match Spec::parse(&read(path)?, &common, &config) {
             Ok(spec) => screens.push((name, spec.to_javascript())),
             Err(e) => errors.extend(located(path, &e)),
         }
@@ -96,7 +123,7 @@ fn build(specs: &Path, out: &Path) -> Result<usize> {
 }
 
 fn invalid(errors: &[String]) -> anyhow::Error {
-    anyhow!("仕様書に誤りがあります\n{}", errors.join("\n"))
+    anyhow!("YAMLに誤りがあります\n{}", errors.join("\n"))
 }
 
 fn located(path: &Path, errors: &[String]) -> Vec<String> {

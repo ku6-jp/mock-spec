@@ -1,0 +1,14 @@
+# 仕様書の項目に対する、このプロジェクトの規則
+elements:
+  description:
+    required: true
+
+  種別:
+    required: true
+    values: [テキスト入力, パスワード入力, チェックボックス, ボタン, リンク, リスト]
+
+  必須:
+    values: [はい, いいえ]
+    # 種別が次のいずれかの場合は、必ず書く
+    required_when:
+      種別: [テキスト入力, パスワード入力]
