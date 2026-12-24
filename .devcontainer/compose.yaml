@@ -1,0 +1,24 @@
+name: mock-spec
+services:
+  devcontainer:
+    container_name: mock-spec-devcontainer
+    build:
+      context: ./devcontainer
+      args:
+        IDE_UID: ${IDE_UID:-1000}
+        IDE_GID: ${IDE_GID:-1000}
+    image: debian:trixie-mock-spec
+    volumes:
+      - ../:/workspaces/mock-spec
+      - claude:/home/ide/.claude
+    networks:
+      - project-bridge
+    command: sleep infinity
+networks:
+  project-bridge:
+    name: mock-spec-bridge
+    enable_ipv6: false
+volumes:
+  claude:
+    name: mock-spec-claude
+    driver: local
