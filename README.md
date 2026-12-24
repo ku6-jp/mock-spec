@@ -143,4 +143,15 @@ cargo test --manifest-path cli/Cargo.toml
 cargo run --manifest-path cli/Cargo.toml -- build examples/login/specs --out examples/login/mock/spec
 ```
 
+ブラウザの自動テストは、`web/` で実行します。必要なライブラリは開発コンテナに入っています。
+
+```sh
+npx playwright install chromium --only-shell   # 初回だけ
+npm test
+```
+
 要件と決定事項は [docs/requirements.md](docs/requirements.md) にあります。
+
+## 公開について
+
+作者とその仲間が利用しやすいように公開しています。積極的に配布する予定はありませんが、[0BSDライセンス](LICENSE)のもとで自由に使えます。

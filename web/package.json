@@ -1,11 +1,15 @@
 {
   "name": "mock-spec-web",
   "private": true,
+  "license": "0BSD",
   "scripts": {
-    "check": "tsc --noEmit",
-    "build": "npm run check && esbuild src/main.ts --bundle --format=iife --target=es2022 --minify --outfile=dist/mock-spec.js"
+    "check": "tsc --noEmit && tsc --noEmit -p tests",
+    "build": "npm run check && esbuild src/main.ts --bundle --format=iife --target=es2022 --minify --outfile=dist/mock-spec.js",
+    "test": "npm run build && playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^20.19.43",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2"
   }

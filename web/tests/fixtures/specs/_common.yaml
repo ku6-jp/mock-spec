@@ -1,0 +1,8 @@
+elements:
+  logo:
+    description: 共通の説明。
+    種別: リンク
+    活性条件: 常に活性
+  search:
+    description: 商品を検索する。
+    最大文字数: 50

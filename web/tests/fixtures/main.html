@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<script src="spec/main.js"></script>
+<style>
+body { margin: 0; }
+main { width: 400px; margin: 20px auto; }
+main > * { display: block; margin: 0 0 40px; }
+input { width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <a data-spec="logo">ロゴ</a>
+  <input data-spec="user">
+  <button data-spec="submit">送信</button>
+  <ul>
+    <li data-spec="notice">お知らせ1</li>
+    <li data-spec="notice">お知らせ2</li>
+    <li data-spec="notice">お知らせ3</li>
+  </ul>
+  <p data-spec="unknown">仕様のない要素</p>
+</main>
+<dialog><button data-spec="in-dialog">ダイアログ内</button></dialog>
+</body>
+</html>

@@ -14,6 +14,7 @@ RUN mkdir /workspaces
 # - nodejs, npm: ブラウザ用ライブラリ(TypeScript)のビルドとテスト用
 # - build-essential: Rustのビルドに必要なリンカなど
 # - python3, ripgrep, jq: 開発作業の補助用
+# - lib*, fonts-ipafont-gothic: ブラウザの自動テスト用(Chromeの実行に必要なライブラリと日本語フォント)
 RUN apt update && apt install -y \
     adduser \
     git \
@@ -25,6 +26,15 @@ RUN apt update && apt install -y \
     python3 \
     ripgrep \
     jq \
+    libnspr4 \
+    libnss3 \
+    libatk1.0-0t64 \
+    libatk-bridge2.0-0t64 \
+    libxdamage1 \
+    libxkbcommon0 \
+    libasound2t64 \
+    libatspi2.0-0t64 \
+    fonts-ipafont-gothic \
     && rm -rf /var/lib/apt/lists/*
 
 # IDEが接続時に使用するユーザーを作成する

@@ -1,0 +1,29 @@
+screen:
+  name: テスト画面
+  description: 画面の説明。
+
+elements:
+  logo:
+    extends: logo
+    活性条件: 常に非活性
+  user:
+    description: IDを入力する。
+    必須: はい
+  submit:
+    name: 送信ボタンの名称
+    description: |
+      押下すると送信する。
+
+      - 成功
+      - 失敗
+
+      | 理由 | 文言 |
+      |---|---|
+      | 未入力 | 入力してください |
+    種別: ボタン
+  notice:
+    description: 最大3件を表示する。
+  not-in-mock:
+    description: モックにない要素。
+  in-dialog:
+    description: ダイアログ内の要素。
