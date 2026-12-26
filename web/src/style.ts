@@ -47,6 +47,7 @@ header { display: flex; align-items: center; gap: 8px; }
 .popup .key { flex: 1; }
 .key { color: #4b5563; font: 12px/1.6 ui-monospace, monospace; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid #e5e7eb; }
+dl + .description { margin-top: 8px; border-top: 1px solid #e5e7eb; }
 dt { color: #4b5563; }
 dd { margin: 0; white-space: pre-wrap; }
 .description table { border-collapse: collapse; }
@@ -61,6 +62,7 @@ dd { margin: 0; white-space: pre-wrap; }
 }
 .list.top { top: 0; bottom: auto; border-top: 0; border-bottom: 1px solid #9ca3af; }
 .list > header { padding: 8px 16px; border-bottom: 1px solid #e5e7eb; }
+.list .move { padding: 2px 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; color: #1d4ed8; }
 .list h2 { flex: 1; margin: 0; font-size: 16px; }
 .list .body { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 0 16px 16px; }
 .specs { width: 100%; margin-top: 12px; border-collapse: separate; border-spacing: 0; border-left: 1px solid #d1d5db; }

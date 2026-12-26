@@ -1,31 +1,48 @@
 import { h } from "./dom";
-import type { Entry, Spec } from "./spec";
+import { DESCRIPTION, type Entry, type Label, type Spec } from "./spec";
 
 /** 仕様に対応する要素の状態。空文字は、画面に表示されていることを表す。 */
 export type Status = "" | "非表示" | "要素なし";
 
-/** 画面の仕様を表で一覧表示するパネル */
+/** 一覧パネル。画面の仕様を表で表示する */
 export class ListPanel {
   readonly el = h("section", "list");
+  private readonly moveButton = h("button", "move");
   private readonly body = h("div", "body");
   private readonly rows = new Map<string, { row: HTMLElement; status: HTMLElement }>();
-  /** 自由項目の列。使っている行が1つもない列は隠す */
+  /** 説明と自由項目の列。使っている行が1つもない列は隠す */
   private readonly columns = new Map<string, { cells: HTMLElement[]; keys: string[] }>();
 
-  /** onSelect には、選択を解除したときは null を渡す */
+  /**
+   * onSelect には、選択を解除したときは null を渡す。
+   * onMove は、上下を切り替えるボタンが押されたときに呼ぶ。
+   */
   constructor(
     private readonly spec: Spec,
     private readonly onSelect: (key: string | null) => void,
+    onMove: () => void,
     onClose: () => void,
   ) {
     const close = h("button", "close", "×");
     close.ariaLabel = "一覧を閉じる";
     close.addEventListener("click", onClose);
+    this.moveButton.addEventListener("click", onMove);
+    this.atTop = false;
     const header = h("header");
-    header.append(h("h2", "", spec.screen.name), close);
-    this.body.append(...describe(spec.screen), this.table(spec));
+    header.append(h("h2", "", spec.screen.name), this.moveButton, close);
+    this.body.append(...describe(spec.screen, spec.layout.screen), this.table(spec));
     this.el.ariaLabel = "仕様の一覧";
     this.el.append(header, this.body);
+  }
+
+  /** 画面の上側に表示しているか。false なら下側 */
+  get atTop(): boolean {
+    return this.el.classList.contains("top");
+  }
+
+  set atTop(atTop: boolean) {
+    this.el.classList.toggle("top", atTop);
+    this.moveButton.textContent = atTop ? "↓ 下に移す" : "↑ 上に移す";
   }
 
   setStatuses(statuses: Map<string, Status>): void {
@@ -53,17 +70,15 @@ export class ListPanel {
 
   private table(spec: Spec): HTMLTableElement {
     const entries = Object.entries(spec.elements);
-    for (const [key, entry] of entries) {
-      for (const [label] of entry.fields) {
-        const column = this.columns.get(label);
-        if (column) column.keys.push(key);
-        else this.columns.set(label, { cells: [], keys: [key] });
-      }
+    for (const label of spec.layout.list) {
+      const used = ([, entry]: [string, Entry]) => label === DESCRIPTION || entry.fields.some(([l]) => l === label);
+      const keys = entries.filter(used).map(([key]) => key);
+      this.columns.set(label, { cells: [], keys });
     }
 
     const head = h("tr");
-    for (const label of ["キー", "状態", "説明", ...this.columns.keys()]) {
-      const cell = h("th", "", label);
+    for (const label of ["キー", "状態", ...this.columns.keys()]) {
+      const cell = h("th", "", label === DESCRIPTION ? "説明" : label);
       cell.scope = "col";
       head.append(cell);
       this.columns.get(label)?.cells.push(cell);
@@ -89,13 +104,12 @@ export class ListPanel {
     const keyCell = h("td");
     keyCell.append(h("button", "key", key)); // キーボードでも選択できるようにする
     const status = h("td", "status");
-    const description = h("td", "description");
-    description.innerHTML = entry.descriptionHtml;
-    row.append(keyCell, status, description);
+    row.append(keyCell, status);
 
     const values = new Map(entry.fields);
     for (const [label, { cells }] of this.columns) {
-      const cell = h("td", "value", values.get(label));
+      const cell = label === DESCRIPTION ? h("td", "description") : h("td", "value", values.get(label));
+      if (label === DESCRIPTION) cell.innerHTML = entry.descriptionHtml;
       cells.push(cell);
       row.append(cell);
     }
@@ -104,12 +118,25 @@ export class ListPanel {
   }
 }
 
-/** 説明と自由項目の表示。要素の説明と、一覧の上部にある画面の情報で共用する。 */
-export function describe(entry: Entry): HTMLElement[] {
-  const description = h("div", "description");
-  description.innerHTML = entry.descriptionHtml;
-  if (entry.fields.length === 0) return [description];
-  const fields = h("dl");
-  for (const [label, value] of entry.fields) fields.append(h("dt", "", label), h("dd", "", value));
-  return [description, fields];
+/**
+ * labels の項目を、その順に表示する。要素の説明と、一覧の上部にある画面の情報で共用する。
+ * 説明は長い文章になるため、自由項目の表とは分けて、項目名を付けずに表示する。
+ */
+export function describe(entry: Entry, labels: Label[]): HTMLElement[] {
+  const values = new Map(entry.fields);
+  const parts: HTMLElement[] = [];
+  let fields: HTMLElement | null = null; // 続けて並ぶ自由項目をまとめる表
+  for (const label of labels) {
+    if (label === DESCRIPTION) {
+      if (!entry.descriptionHtml) continue;
+      const description = h("div", "description");
+      description.innerHTML = entry.descriptionHtml;
+      parts.push(description);
+      fields = null;
+    } else if (values.has(label)) {
+      if (!fields) parts.push((fields = h("dl")));
+      fields.append(h("dt", "", label), h("dd", "", values.get(label)));
+    }
+  }
+  return parts;
 }

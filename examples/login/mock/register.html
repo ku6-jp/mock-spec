@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>会員登録</title>
+<script src="spec/register.js"></script>
+<style>
+body { margin: 0; font-family: sans-serif; background: #f3f4f6; }
+header { padding: 12px; }
+main { max-width: 560px; margin: 24px auto 48px; padding: 24px; background: #fff; border-radius: 8px; }
+section { margin-bottom: 56px; }
+label { display: block; margin-bottom: 28px; }
+input:not([type="checkbox"]) { display: block; box-sizing: border-box; width: 100%; padding: 8px; }
+button { padding: 8px 16px; }
+.terms { height: 160px; overflow: auto; padding: 0 12px; border: 1px solid #d1d5db; }
+</style>
+</head>
+<body>
+<header><a href="top.html" data-spec="site-logo">Sample Shop</a></header>
+<main>
+  <h1>会員登録</h1>
+
+  <section data-spec="account">
+    <!-- 領域と入力欄の右上が近く、アイコンがずれて表示される例 -->
+    <label data-spec="email">メールアドレス <input type="email"></label>
+    <label data-spec="password">パスワード <input type="password"></label>
+  </section>
+
+  <section>
+    <h2>お客様情報</h2>
+    <label>氏名 <input data-spec="full-name"></label>
+    <label>電話番号 <input type="tel" data-spec="phone"></label>
+    <label>郵便番号 <input data-spec="postal-code"></label>
+    <p><button type="button" data-spec="address-search">住所を検索</button></p>
+    <label>住所 <input data-spec="address"></label>
+  </section>
+
+  <section>
+    <h2>興味のある分野</h2>
+    <div data-spec="interests">
+      <label><input type="checkbox"> 本</label>
+      <label><input type="checkbox"> 音楽</label>
+      <label><input type="checkbox"> 家電</label>
+      <label><input type="checkbox"> 食品</label>
+      <label><input type="checkbox"> 衣類</label>
+      <label><input type="checkbox"> スポーツ</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>利用規約</h2>
+    <div class="terms" data-spec="terms">
+      <p>第1条 この規約は、当サービスの利用条件を定めるものです。</p>
+      <p>第2条 利用者は、正確な情報を登録するものとします。</p>
+      <p>第3条 利用者は、パスワードを適切に管理するものとします。</p>
+      <p>第4条 当サービスは、予告なく内容を変更することがあります。</p>
+      <p>第5条 利用者は、いつでも退会できます。</p>
+    </div>
+    <p><label data-spec="agree"><input type="checkbox"> 利用規約に同意する</label></p>
+  </section>
+
+  <button type="button" data-spec="register-button">登録する</button>
+  <p><a href="login.html" data-spec="back-link">ログイン画面へ戻る</a></p>
+</main>
+</body>
+</html>

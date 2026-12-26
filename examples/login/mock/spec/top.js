@@ -5,6 +5,24 @@ window.__MOCK_SPEC__ = {
     "descriptionHtml": "<p>ログイン後に最初に表示する画面。</p>\n",
     "fields": []
   },
+  "layout": {
+    "screen": [
+      "description"
+    ],
+    "list": [
+      "種別",
+      "description",
+      "必須",
+      "最大文字数"
+    ],
+    "popup": [
+      "description",
+      "種別",
+      "必須",
+      "最大文字数",
+      "活性条件"
+    ]
+  },
   "elements": {
     "recommend": {
       "descriptionHtml": "<p>購入履歴をもとに、おすすめの商品を4件表示する。</p>\n",

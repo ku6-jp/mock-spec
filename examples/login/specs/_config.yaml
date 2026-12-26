@@ -1,14 +1,28 @@
-# 仕様書の項目に対する、このプロジェクトの規則
+# 仕様書の項目に対する、このプロジェクトの規則と表示の設定
 elements:
   description:
     required: true
+    # 一覧パネルでは、種別の後ろに表示する
+    order_in_list: 15
 
   種別:
     required: true
+    order_in_list: 10
+    order_in_popup: 10
     values: [テキスト入力, パスワード入力, チェックボックス, ボタン, リンク, リスト]
 
   必須:
+    order_in_list: 20
+    order_in_popup: 20
     values: [はい, いいえ]
     # 種別が次のいずれかの場合は、必ず書く
     required_when:
       種別: [テキスト入力, パスワード入力]
+
+  最大文字数:
+    order_in_list: 30
+    order_in_popup: 30
+
+  # 一覧パネルには出さず、仕様パネルにだけ表示する
+  活性条件:
+    hide_in_list: true

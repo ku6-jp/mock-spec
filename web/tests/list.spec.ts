@@ -23,12 +23,18 @@ test.beforeEach(async ({ mock }) => {
   await mock.button("一覧").click();
 });
 
-test("画面の情報と要素の仕様を、YAMLの順に表示する", async ({ mock }) => {
+test("画面の情報と要素の仕様を表示する", async ({ mock }) => {
   await expect(mock.list).toContainText("テスト画面");
-  await expect(mock.list).toContainText("画面の説明。");
+  await expect(mock.list.locator(".body > :not(table)")).toHaveText(["作成者担当者", "画面の説明。", "版初版"]);
   await expect(mock.keys).toHaveText(["logo", "user", "submit", "notice", "not-in-mock", "in-dialog"]);
-  await expect(columns(mock)).toHaveText(["キー", "状態", "説明", "種別", "活性条件", "必須"]);
+  await expect(columns(mock)).toHaveText(["キー", "状態", "種別", "説明", "必須", "一覧だけ", "活性条件"]);
   await expect(mock.list).not.toContainText("送信ボタンの名称");
+});
+
+test("一覧で隠す項目を表示しない", async ({ mock }) => {
+  await expect(mock.row("user").locator("td")).toHaveText(["user", "", "入力欄", "IDを入力する。", "はい", "説明では隠す", "", ""]);
+  await expect(mock.list).not.toContainText("内部メモ");
+  await expect(mock.list).not.toContainText("一覧では隠す");
 });
 
 test("要素の状態を表示し、変化に追従する", async ({ mock }) => {
@@ -117,4 +123,86 @@ test("一覧を開いても、モックの配置は変わらない", async ({ mo
   await mock.button("一覧").click();
   await expect(mock.list).toBeHidden();
   expect(await layout()).toEqual(opened);
+});
+
+test.describe("一覧の上下の位置", () => {
+  const atTop = /top/;
+  const scroll = (mock: Mock, y: number) => mock.page.evaluate((y) => scrollTo(0, y), y);
+
+  test.beforeEach(async ({ mock }) => {
+    await mock.page.evaluate(() => (document.querySelector("main")!.style.paddingBottom = "3000px"));
+  });
+
+  test("手動で切り替えられ、閉じて開き直しても保つ", async ({ mock }) => {
+    await mock.list.locator(".move").click();
+    await expect(mock.list).toHaveClass(atTop);
+    await mock.button("一覧").click();
+    await mock.button("一覧").click();
+    await expect(mock.list).toHaveClass(atTop);
+    await mock.list.locator(".move").click();
+    await expect(mock.list).not.toHaveClass(atTop);
+  });
+
+  test("下端付近までスクロールすると上へ、上端に戻すと下へ移る", async ({ mock }) => {
+    await scroll(mock, 1000);
+    await mock.page.waitForTimeout(100);
+    await expect(mock.list).not.toHaveClass(atTop);
+    await scroll(mock, 99999);
+    await expect(mock.list).toHaveClass(atTop);
+    await scroll(mock, 1000); // 途中では動かさない
+    await mock.page.waitForTimeout(100);
+    await expect(mock.list).toHaveClass(atTop);
+    await scroll(mock, 0);
+    await expect(mock.list).not.toHaveClass(atTop);
+  });
+
+  test("下端で手動で下へ移すと、その位置を保つ", async ({ mock }) => {
+    await scroll(mock, 99999);
+    await expect(mock.list).toHaveClass(atTop);
+    await mock.list.locator(".move").click();
+    await mock.page.mouse.move(600, 100);
+    await mock.page.mouse.wheel(0, -20);
+    await mock.page.waitForTimeout(100);
+    await expect(mock.list).not.toHaveClass(atTop);
+  });
+
+  test("手動で上へ移した場合は、上端に戻しても上のまま", async ({ mock }) => {
+    await mock.list.locator(".move").click();
+    await scroll(mock, 99999);
+    await scroll(mock, 0);
+    await mock.page.waitForTimeout(100);
+    await expect(mock.list).toHaveClass(atTop);
+  });
+
+  test("下端にいるときに開くと、上側に出る", async ({ mock }) => {
+    await mock.button("一覧").click();
+    await scroll(mock, 99999);
+    await mock.button("一覧").click();
+    await expect(mock.list).toHaveClass(atTop);
+  });
+
+  test("画面内のスクロール領域にも対応し、小さな領域は無視する", async ({ mock }) => {
+    await mock.page.evaluate(() => {
+      document.body.innerHTML =
+        '<div id="main" style="height:100vh;overflow:auto"><div id="small" style="width:200px;height:100px;overflow:auto"><p style="height:900px"></p></div><p style="height:3000px"></p></div>';
+      document.querySelector("#small")!.scrollTop = 9999;
+    });
+    await mock.page.waitForTimeout(100);
+    await expect(mock.list).not.toHaveClass(atTop);
+    await mock.page.evaluate(() => (document.querySelector("#main")!.scrollTop = 99999));
+    await expect(mock.list).toHaveClass(atTop);
+  });
+
+  test("行の選択で下端に着いても、選んだ要素を隠さない", async ({ mock }) => {
+    // 選ぶと下端までスクロールし、要素は画面の上のほうに来る
+    await mock.page.evaluate(() => {
+      const main = document.querySelector("main")!;
+      main.style.cssText = "margin-top:2000px;padding-bottom:500px";
+    });
+    for (const key of ["logo", "user", "submit"]) {
+      await mock.row(key).click();
+      await mock.page.waitForTimeout(100);
+      await expectUncovered(mock, 1);
+    }
+  });
 });

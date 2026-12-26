@@ -7,6 +7,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use crate::project;
+
 const INTERVAL: Duration = Duration::from_millis(500);
 
 /// YAMLの更新日時とサイズ。前回と比べて変更を見つける。
@@ -32,14 +34,14 @@ pub fn run(dir: &Path, on_change: impl Fn()) -> ! {
 }
 
 fn snapshot(dir: &Path) -> io::Result<Snapshot> {
-    let mut files = Vec::new();
-    for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.extension().is_some_and(|e| e == "yaml" || e == "yml") {
-            let meta = fs::metadata(&path)?;
-            files.push((path, meta.modified()?, meta.len()));
-        }
+    let (files, folders) = project::entries(dir)?;
+    let mut snapshot = Snapshot::new();
+    for path in files {
+        let meta = fs::metadata(&path)?;
+        snapshot.push((path, meta.modified()?, meta.len()));
     }
-    files.sort();
-    Ok(files)
+    for folder in folders {
+        snapshot.extend(self::snapshot(&folder)?);
+    }
+    Ok(snapshot)
 }

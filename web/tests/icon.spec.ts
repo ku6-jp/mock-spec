@@ -49,6 +49,38 @@ test("スクロール領域の外に出ている要素には付けない", async
   await expect(mock.icon("search")).toBeVisible();
 });
 
+test("位置が近いアイコンは、重ならないようにずらす", async ({ mock }) => {
+  const box = (i: number) => `<div data-spec="near${i}" style="width:200px;height:12px"></div>`;
+  // 右上の角がほぼ同じ位置にある、入れ子の要素
+  await mock.prepend(
+    '<div data-spec="near1" style="width:200px"><div data-spec="near2"><p data-spec="near3" style="margin:0">x</p></div></div>',
+  );
+  await mock.prepend(`<div>${box(4)}${box(5)}</div>`); // 少しだけ重なる距離に並ぶ要素
+  await expect(mock.icons).toHaveCount(10);
+  const icons = await mock.icons.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+  for (const [i, a] of icons.entries()) {
+    for (const b of icons.slice(i + 1)) {
+      expect(Math.abs(a.left - b.left) >= 20 || Math.abs(a.top - b.top) >= 20).toBe(true);
+    }
+  }
+});
+
+test("重ならないアイコンは、要素の右上からずらさない", async ({ mock }) => {
+  for (const key of ["logo", "user", "submit"]) {
+    const target = (await mock.page.locator(`main [data-spec=${key}]`).boundingBox())!;
+    const icon = (await mock.icon(key).boundingBox())!;
+    expect(icon.x).toBeCloseTo(target.x + target.width - 10, 0);
+    expect(icon.y).toBeCloseTo(target.y - 10, 0);
+  }
+});
+
+test("サブフォルダの画面でも、共通の仕様を重ねて表示する", async ({ mock }) => {
+  await mock.open("sub/page.html");
+  await mock.icon("search").click();
+  await expect(mock.popup("search")).toContainText("サブフォルダで上書きした説明。");
+  await expect(mock.popup("search")).toContainText("50");
+});
+
 test("「仕様」で表示/非表示を切り替える", async ({ mock }) => {
   await mock.button("一覧").click();
   await mock.icon("logo").click();
