@@ -4,7 +4,7 @@ use indexmap::IndexMap;
 use pulldown_cmark::{Event, Options, Parser, html};
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, RawEntry};
+use crate::config::{Config, DESCRIPTION, Place, RawEntry};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -18,7 +18,19 @@ struct RawSpec {
 #[derive(Debug, Serialize)]
 pub struct Spec {
     screen: Entry,
+    layout: Layout,
     elements: IndexMap<String, Entry>,
+}
+
+/// 項目を表示する順。隠す項目は含まない。説明は `description` で表す。
+#[derive(Debug, Serialize)]
+struct Layout {
+    /// 画面全体の情報(一覧パネルの上部に表示する)
+    screen: Vec<String>,
+    /// 一覧パネルの表
+    list: Vec<String>,
+    /// 仕様パネル
+    popup: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -35,7 +47,7 @@ struct Entry {
 }
 
 /// 複数の画面で使う要素の仕様。画面の仕様に取り込んで使う。
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Common {
     elements: IndexMap<String, RawEntry>,
 }
@@ -48,26 +60,36 @@ struct RawCommon {
 }
 
 impl Common {
-    /// 共通の仕様はそのまま表示されることもあるため、単独で規則を満たしている必要がある。
-    pub fn parse(yaml: &str, config: &Config) -> Result<Self, Vec<String>> {
+    /// 共通ファイルを読み込み、これまでの仕様(上の階層のもの)に項目単位で重ねる。
+    /// 読み込んだファイルに書かれていたキーを返す。
+    pub fn merge(&mut self, yaml: &str) -> Result<Vec<String>, Vec<String>> {
         let RawCommon { elements } =
             serde_saphyr::from_str(yaml).map_err(|e| vec![e.to_string()])?;
-        let mut errors = Vec::new();
-        for (key, entry) in &elements {
-            if entry.contains_key("extends") {
-                errors.push(format!(
-                    "elements.{key}: 共通ファイルでは extends を使えません"
-                ));
-            }
-            for e in config.elements.check(entry) {
-                errors.push(format!("elements.{key}: {e}"));
-            }
+        let errors: Vec<_> = elements
+            .iter()
+            .filter(|(_, entry)| entry.contains_key("extends"))
+            .map(|(key, _)| format!("elements.{key}: 共通ファイルでは extends を使えません"))
+            .collect();
+        if !errors.is_empty() {
+            return Err(errors);
         }
-        if errors.is_empty() {
-            Ok(Self { elements })
-        } else {
-            Err(errors)
+        let keys = elements.keys().cloned().collect();
+        for (key, entry) in elements {
+            self.elements.entry(key).or_default().extend(entry);
         }
+        Ok(keys)
+    }
+
+    /// 規則に反している要素のキーと、その内容を返す。
+    /// 共通の仕様はそのまま表示されることもあるため、単独で規則を満たしている必要がある。
+    pub fn check(&self, config: &Config) -> Vec<(String, String)> {
+        self.elements
+            .iter()
+            .flat_map(|(key, entry)| {
+                let errors = config.elements.check(entry);
+                errors.into_iter().map(|e| (key.clone(), e))
+            })
+            .collect()
     }
 
     /// 画面ファイルの要素に `extends` があれば、共通ファイルの仕様に差分を重ねる。
@@ -105,7 +127,7 @@ impl Spec {
         for e in config.screen.check(&raw.screen) {
             errors.push(format!("screen: {e}"));
         }
-        let screen = Entry::new(raw.screen);
+        let mut screen = Entry::new(raw.screen);
         if screen.name.as_deref().unwrap_or_default().trim().is_empty() {
             errors.push("screen: name(名称)がありません".to_string());
         }
@@ -128,15 +150,28 @@ impl Spec {
             }
         }
 
+        let layout = Layout::new(&screen, &elements, config);
+        // どこにも表示しない項目は、閲覧者に渡すファイルに含めない
+        screen.retain(&layout.screen);
+        let shown = [layout.list.as_slice(), &layout.popup].concat();
+        for entry in elements.values_mut() {
+            entry.retain(&shown);
+        }
+
         if errors.is_empty() {
-            Ok(Self { screen, elements })
+            Ok(Self {
+                screen,
+                layout,
+                elements,
+            })
         } else {
             Err(errors)
         }
     }
 
     /// モックの `<script>` から読み込むJavaScriptを作る。
-    pub fn to_javascript(&self) -> String {
+    /// `library` は、このJavaScriptから見た表示用ライブラリの相対パス。
+    pub fn to_javascript(&self, library: &str) -> String {
         let json = serde_json::to_string_pretty(self).expect("仕様データは必ずJSONにできる");
         // 先頭のBOMは、UTF-8以外で書かれたモックから読み込まれても文字化けしないようにするため
         format!(
@@ -144,7 +179,7 @@ impl Spec {
 window.__MOCK_SPEC__ = {json};
 (() => {{
   const script = document.createElement(\"script\");
-  script.src = new URL(\"mock-spec.js\", document.currentScript.src).href;
+  script.src = new URL(\"{library}\", document.currentScript.src).href;
   document.head.append(script);
 }})();
 "
@@ -152,7 +187,36 @@ window.__MOCK_SPEC__ = {json};
     }
 }
 
+impl Layout {
+    /// 並び順を画面内で揃えるため、すべての要素の項目をまとめて並べる。
+    fn new(screen: &Entry, elements: &IndexMap<String, Entry>, config: &Config) -> Self {
+        let arrange = |place| {
+            let labels = elements.values().flat_map(Entry::labels);
+            config.elements.arrange(place, labels)
+        };
+        Self {
+            screen: config.screen.arrange(Place::List, screen.labels()),
+            list: arrange(Place::List),
+            popup: arrange(Place::Popup),
+        }
+    }
+}
+
 impl Entry {
+    fn labels(&self) -> impl Iterator<Item = &str> {
+        let fields = self.fields.iter().map(|(label, _)| label.as_str());
+        std::iter::once(DESCRIPTION).chain(fields)
+    }
+
+    /// 指定した項目だけを残す。
+    fn retain(&mut self, labels: &[String]) {
+        let shown = |label: &str| labels.iter().any(|l| l == label);
+        self.fields.retain(|(label, _)| shown(label));
+        if !shown(DESCRIPTION) {
+            self.description_html.clear();
+        }
+    }
+
     fn new(mut raw: RawEntry) -> Self {
         let name = raw.shift_remove("name").flatten();
         let description = raw
@@ -242,15 +306,20 @@ mod tests {
         let js = |yaml| {
             Spec::parse(yaml, &Common::default(), &Config::default())
                 .unwrap()
-                .to_javascript()
+                .to_javascript("mock-spec.js")
         };
         let omitted = js("screen: {name: 画面}\nelements:\n  a: {description: x}\n");
         let named = js("screen: {name: 画面}\nelements:\n  a: {name: 名称, description: x}\n");
         assert_eq!(omitted, named);
     }
 
+    fn read_common(yaml: &str) -> Result<Common, Vec<String>> {
+        let mut common = Common::default();
+        common.merge(yaml).map(|_| common)
+    }
+
     fn common() -> Common {
-        Common::parse("elements:\n  logo: {name: ロゴ, description: 共通, 種別: 画像, 条件: 常に}\n  menu: {種別: 一覧}\n", &Config::default()).unwrap()
+        read_common("elements:\n  logo: {name: ロゴ, description: 共通, 種別: 画像, 条件: 常に}\n  menu: {種別: 一覧}\n").unwrap()
     }
 
     fn fields(entry: &Entry) -> Vec<(&str, &str)> {
@@ -303,10 +372,8 @@ mod tests {
         );
         assert!(e.contains("elements.a: extends に書かれた `b`"), "{e}");
         assert!(error("screen: {name: x, extends: logo}").contains("screen: extends"));
-        assert!(
-            Common::parse("elements:\n  a: {extends: b}\n  b: {}", &Config::default()).is_err()
-        );
-        assert!(Common::parse("screen: {name: x}\nelements: {}", &Config::default()).is_err());
+        assert!(read_common("elements:\n  a: {extends: b}\n  b: {}").is_err());
+        assert!(read_common("screen: {name: x}\nelements: {}").is_err());
     }
 
     #[test]
@@ -319,17 +386,42 @@ mod tests {
     }
 
     #[test]
+    fn 表示する順を画面で揃え隠す項目は出力しない() {
+        let mut config = Config::default();
+        config
+            .merge("screen: {b: {order_in_list: 1}, description: {order_in_list: 2}, 秘密: {hide_in_list: true}}\nelements: {種別: {order_in_list: 1}, description: {order_in_popup: 1}, あ: {order_in_popup: 0}, 秘密: {hide_in_list: true, hide_in_popup: true}, 備考: {hide_in_list: true}}")
+            .unwrap();
+        let spec = Spec::parse(
+            "screen: {name: x, a: 1, b: 2, 秘密: 画面の秘密}\nelements:\n  p: {備考: 1, 秘密: 要素の秘密}\n  q: {あ: 1, 種別: 2}\n",
+            &Common::default(),
+            &config,
+        )
+        .unwrap();
+        assert_eq!(spec.layout.screen, ["b", "description", "a"]);
+        assert_eq!(spec.layout.list, ["description", "種別", "あ"]);
+        assert_eq!(spec.layout.popup, ["あ", "description", "備考", "種別"]);
+        assert!(!spec.to_javascript("mock-spec.js").contains("秘密"));
+    }
+
+    #[test]
     fn 規則は共通の仕様を引き継いだ結果に適用する() {
-        let config = Config::parse(
+        let mut config = Config::default();
+        config.merge(
             "screen: {担当: {required: true}}\nelements: {種別: {required: true, values: [画像]}}",
         )
         .unwrap();
-        let common = Common::parse("elements: {logo: {種別: 画像}}", &config).unwrap();
+        let common = read_common("elements: {logo: {種別: 画像}}").unwrap();
+        assert!(common.check(&config).is_empty());
         let parse = |yaml| Spec::parse(yaml, &common, &config);
         assert!(parse("screen: {name: x, 担当: y}\nelements: {logo: {extends: logo}}").is_ok());
         let e = parse("screen: {name: x}\nelements: {logo: {extends: logo, 種別: 絵}, a: {}}")
             .unwrap_err();
         assert_eq!(e.len(), 3, "{e:?}");
-        assert!(Common::parse("elements: {logo: {}}", &config).is_err());
+        assert!(
+            !read_common("elements: {logo: {}}")
+                .unwrap()
+                .check(&config)
+                .is_empty()
+        );
     }
 }

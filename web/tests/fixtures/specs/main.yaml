@@ -1,6 +1,8 @@
 screen:
   name: テスト画面
   description: 画面の説明。
+  版: 初版
+  作成者: 担当者
 
 elements:
   logo:
@@ -8,7 +10,10 @@ elements:
     活性条件: 常に非活性
   user:
     description: IDを入力する。
+    内部メモ: 一覧では隠す
+    一覧だけ: 説明では隠す
     必須: はい
+    種別: 入力欄
   submit:
     name: 送信ボタンの名称
     description: |

@@ -5,6 +5,26 @@ window.__MOCK_SPEC__ = {
     "descriptionHtml": "<p>会員がログインするための画面。</p>\n",
     "fields": []
   },
+  "layout": {
+    "screen": [
+      "description"
+    ],
+    "list": [
+      "種別",
+      "description",
+      "必須",
+      "最大文字数",
+      "初期値"
+    ],
+    "popup": [
+      "description",
+      "種別",
+      "必須",
+      "最大文字数",
+      "初期値",
+      "活性条件"
+    ]
+  },
   "elements": {
     "site-logo": {
       "descriptionHtml": "<p>押下するとトップ画面へ遷移する。</p>\n",

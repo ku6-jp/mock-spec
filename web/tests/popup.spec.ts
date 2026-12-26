@@ -9,6 +9,16 @@ test("説明と自由項目を表示し、名称は表示しない", async ({ mo
   await expect(popup).not.toContainText("送信ボタンの名称");
 });
 
+test("自由項目を設定した順に表示し、隠す項目は表示しない", async ({ mock }) => {
+  await mock.icon("user").click();
+  // 説明の前後で、自由項目の表が分かれる
+  await expect(mock.popup("user").locator("> :not(header)")).toHaveText([
+    "必須はい",
+    "IDを入力する。",
+    "種別入力欄内部メモ一覧では隠す",
+  ]);
+});
+
 test("同じキーの要素をすべて強調する", async ({ mock }) => {
   await mock.icon("notice").click();
   await expect(mock.highlights).toHaveCount(3);

@@ -1,0 +1,20 @@
+screen:
+  作成者:
+    order_in_list: 1
+  description:
+    order_in_list: 2
+
+elements:
+  description:
+    order_in_list: 15
+    order_in_popup: 15
+  種別:
+    order_in_list: 10
+    order_in_popup: 20
+  必須:
+    order_in_list: 20
+    order_in_popup: 10
+  内部メモ:
+    hide_in_list: true
+  一覧だけ:
+    hide_in_popup: true

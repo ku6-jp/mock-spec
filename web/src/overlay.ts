@@ -1,6 +1,7 @@
 import { h, place, setStyle } from "./dom";
-import { clamp, findPlace, type Point } from "./layout";
+import { clamp, findIconPlace, findPlace, type Point } from "./layout";
 import { describe, ListPanel, type Status } from "./list";
+import { type Edge, isMainScroller, scrollEdge } from "./scroll";
 import type { Entry, Spec } from "./spec";
 import { css } from "./style";
 import { isRendered, visibleRect } from "./visibility";
@@ -8,7 +9,7 @@ import { isRendered, visibleRect } from "./visibility";
 const ATTR = "data-spec";
 const ICON_SIZE = 20;
 
-/** 開いている説明。要素が見えていない間は隠しておき、見えたら再び表示する。 */
+/** 開いている仕様パネル。要素が見えていない間は隠しておき、見えたら再び表示する。 */
 interface Popup {
   el: HTMLElement;
   /** アイコンと説明を結ぶ線 */
@@ -28,6 +29,11 @@ export class Overlay {
   private readonly toolbar = h("div", "toolbar");
   private readonly list: ListPanel;
   private readonly listToggle = h("button", "", "一覧");
+  /** 一覧の普段の位置。手動で切り替えると変わる */
+  private listHome: "top" | "bottom" = "bottom";
+  /** 最後にスクロールされた、画面の主要な部分 */
+  private scroller: Element | null = null;
+  private readonly edges = new WeakMap<Element, Edge>();
   /** 一覧で選択中のキー */
   private selected: string | null = null;
   private enabled = true;
@@ -51,11 +57,17 @@ export class Overlay {
     this.list = new ListPanel(
       spec,
       (key) => this.select(key),
+      () => {
+        this.listHome = this.list.atTop ? "bottom" : "top";
+        this.moveList(!this.list.atTop);
+      },
       () => this.setListOpen(false),
     );
     this.list.el.hidden = true;
     this.layer.append(this.list.el, this.toolbar);
     window.addEventListener("resize", () => this.rearrange());
+    // 画面内の要素のスクロールも受け取れるよう、キャプチャする
+    document.addEventListener("scroll", (e) => this.onScroll(e.target), true);
 
     // 「外側をクリックしたら閉じる」などのモック側の処理を誤って動かさない
     for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "keydown", "keyup"]) {
@@ -99,10 +111,35 @@ export class Overlay {
 
   private setListOpen(open: boolean): void {
     this.list.el.hidden = !open;
-    this.list.el.classList.remove("top");
+    if (open) {
+      const scroller = this.scroller ?? document.scrollingElement;
+      this.list.atTop = this.listHome === "top" || (scroller !== null && scrollEdge(scroller) === "bottom");
+    }
     this.listToggle.ariaPressed = String(open);
     if (!open) this.select(null);
     this.rearrange();
+  }
+
+  private moveList(top: boolean): void {
+    if (this.list.atTop === top) return;
+    this.list.atTop = top;
+    this.rearrange();
+  }
+
+  /**
+   * 下端付近までスクロールしたら、下の要素が隠れないよう一覧を上側へ移し、上端付近まで戻ったら普段の位置に戻す。
+   * 端にいる間に手動で切り替えた位置を保つため、端に着いたときだけ動かす。
+   */
+  private onScroll(target: EventTarget | null): void {
+    const el = target instanceof Element ? target : document.scrollingElement;
+    if (!el || !isMainScroller(el)) return;
+    this.scroller = el;
+    const edge = scrollEdge(el);
+    if (edge === this.edges.get(el)) return;
+    this.edges.set(el, edge);
+    if (this.list.el.hidden) return;
+    if (edge === "bottom") this.moveList(true);
+    else if (edge === "top") this.moveList(this.listHome === "top");
   }
 
   /** 一覧で選択した要素を強調し、見える位置まで動かす。 */
@@ -114,6 +151,9 @@ export class Overlay {
     if (els.length === 0) return;
     els[0]!.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
 
+    // このスクロールで端に着いても、選択した要素に合わせた一覧の位置を優先する
+    for (let node: Element | null = els[0]!; node; node = node.parentElement) this.edges.set(node, scrollEdge(node));
+
     // スクロールしても一覧に隠れる場合は、一覧を反対側へ移す
     const height = this.list.el.offsetHeight;
     const centers = els.map((el) => {
@@ -122,11 +162,7 @@ export class Overlay {
     });
     const hiddenByTop = centers.filter((y) => y >= 0 && y <= height).length;
     const hiddenByBottom = centers.filter((y) => y >= window.innerHeight - height && y <= window.innerHeight).length;
-    const atTop = this.list.el.classList.contains("top");
-    if (atTop ? hiddenByBottom < hiddenByTop : hiddenByTop < hiddenByBottom) {
-      this.list.el.classList.toggle("top");
-      this.rearrange();
-    }
+    if (hiddenByTop !== hiddenByBottom) this.moveList(hiddenByTop < hiddenByBottom);
   }
 
   /** 説明の位置を、次の描画で決め直す。 */
@@ -158,13 +194,16 @@ export class Overlay {
     }
 
     // 同じキーの要素が複数あるときは、見えている最初の要素にだけ付ける
+    const placed: Point[] = [];
     for (const [key, rects] of targets) {
       const rect = rects[0]!;
-      place(
-        this.icons.get(key) ?? this.addIcon(key),
-        clamp(rect.right - ICON_SIZE / 2, 0, window.innerWidth - ICON_SIZE),
-        clamp(rect.top - ICON_SIZE / 2, 0, window.innerHeight - ICON_SIZE),
-      );
+      const corner = {
+        left: clamp(rect.right - ICON_SIZE / 2, 0, window.innerWidth - ICON_SIZE),
+        top: clamp(rect.top - ICON_SIZE / 2, 0, window.innerHeight - ICON_SIZE),
+      };
+      const p = findIconPlace(corner, ICON_SIZE, placed);
+      placed.push(p);
+      place(this.icons.get(key) ?? this.addIcon(key), p.left, p.top);
     }
     const highlighted = new Set(this.popups.keys());
     if (this.selected !== null) highlighted.add(this.selected);
@@ -194,7 +233,7 @@ export class Overlay {
 
   private updateList(present: Map<string, boolean>): void {
     const open = !this.list.el.hidden;
-    const bottom = open && !this.list.el.classList.contains("top") ? this.list.el.offsetHeight : 0;
+    const bottom = open && !this.list.atTop ? this.list.el.offsetHeight : 0;
     setStyle(this.toolbar, "bottom", `${bottom + 12}px`);
     if (!open) return;
     const statuses = new Map<string, Status>();
@@ -239,7 +278,7 @@ export class Overlay {
     const el = h("section", "popup");
     el.append(header);
     if (entry) {
-      el.append(...describe(entry));
+      el.append(...describe(entry, this.spec.layout.popup));
     } else {
       el.append(h("p", "", "このキーは仕様書(YAML)に書かれていません。"));
     }
