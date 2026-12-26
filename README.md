@@ -218,12 +218,18 @@ npx playwright install chromium --only-shell   # 初回だけ
 npm test
 ```
 
-GitHubにpushすると、GitHub Actionsが同じテストを実行します。
+PRを作成または更新すると、GitHub Actionsが同じテストを実行します。`main` への変更は、PRで取り込みます。
 
 ### リリース
 
-1. `cli/Cargo.toml` の `version` を上げ、`cargo check --manifest-path cli/Cargo.toml` で `Cargo.lock` に反映してコミットする
-2. 同じバージョンのタグを付けてpushする(例: `git tag v0.1.0 && git push origin v0.1.0`)
+1. `cli/Cargo.toml` の `version` を上げ、`cargo check --manifest-path cli/Cargo.toml` で `Cargo.lock` に反映して、PRで `main` に取り込む
+2. 取り込んだ後の `main` に、同じバージョンのタグを付けてpushする
+
+   ```sh
+   git switch main && git pull
+   git tag v0.1.0   # cli/Cargo.toml の version に合わせる
+   git push origin v0.1.0
+   ```
 
 テストに通ると、実行ファイルがReleasesに公開されます。
 
