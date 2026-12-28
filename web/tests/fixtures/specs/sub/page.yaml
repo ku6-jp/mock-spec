@@ -1,2 +1,5 @@
+include:
+  - ../_parts.inc.yaml
+
 screen:
   name: サブフォルダの画面

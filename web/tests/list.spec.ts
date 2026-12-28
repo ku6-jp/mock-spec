@@ -206,3 +206,10 @@ test.describe("一覧の上下の位置", () => {
     }
   });
 });
+
+test("部品ファイルの要素は、モックにあるものだけを共通ファイルの要素の前に載せる", async ({ mock }) => {
+  await mock.open("sub/page.html");
+  await mock.button("一覧").click();
+  await expect(mock.keys).toHaveText(["order-number", "search"]);
+  await expect(mock.row("order-number")).toContainText("部品ファイルの説明。");
+});
