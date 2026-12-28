@@ -4,7 +4,7 @@ export interface Entry {
   descriptionHtml: string;
   /** 自由項目。表示する順と、表示するかどうかは Spec.layout に従う */
   fields: [label: string, value: string][];
-  /** 共通ファイルだけに書かれた要素か。その画面で使っていなければ、一覧に載せない */
+  /** 共通ファイルか部品ファイルだけに書かれた要素か。その画面で使っていなければ、一覧に載せない */
   common?: boolean;
 }
 

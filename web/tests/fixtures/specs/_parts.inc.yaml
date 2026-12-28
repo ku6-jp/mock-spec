@@ -1,0 +1,5 @@
+elements:
+  order-number:
+    description: 部品ファイルの説明。
+  part-not-in-mock:
+    description: モックにない、部品ファイルの要素。

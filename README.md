@@ -117,6 +117,33 @@ elements:
 
 `extends` を書かずに共通ファイルと同じキーを使うと、変換時にエラーになります。
 
+### 一部の画面だけで使う要素
+
+一部の画面だけで使う仕様は、部品ファイル(拡張子 `.inc.yaml`)に分け、使う画面のYAMLで `include` します。別のフォルダの画面からも読み込めます。
+
+```yaml
+# specs/shop/_order.inc.yaml
+elements:
+  order-number:
+    description: 注文番号を表示する。
+    種別: 表示
+```
+
+```yaml
+# specs/shop/orders/show.yaml
+include:
+  - ../_order.inc.yaml
+
+screen:
+  name: 注文詳細画面
+```
+
+- パスは、画面のYAMLから見た相対パスで書きます。仕様書のフォルダの外は指定できません
+- 読み込んだ要素は、画面のYAMLに何も書かなくても表示されます。画面によって異なる項目は、共通ファイルと同じく `extends` で書きます
+- 部品ファイルに書けるのは `elements` だけです。`include` は画面のYAMLにだけ書けます
+- 部品ファイルの要素も、`extends` で `_common.yaml` の仕様を引き継げます。参照するのは、画面ではなく、部品ファイルを置いたフォルダに適用される `_common.yaml` です
+- 読み込んだ部品ファイル同士でキーが重複すると、変換時にエラーになります
+
 ## サブフォルダに分ける
 
 画面が多い場合は、YAMLをサブフォルダに分けられます。出力先も同じ構成になります。
@@ -197,43 +224,7 @@ Chromeの最新版で動作を確認しています。Edge、Firefox、Safariの
 
 ## 開発
 
-| フォルダ | 内容 |
-|---|---|
-| `cli/` | YAMLを検証して変換するCLI(Rust) |
-| `web/` | モックに仕様を表示するライブラリ(TypeScript)。ビルド結果はCLIに内蔵される |
-| `examples/` | サンプル |
-
-`web/` を変更したら、`npm run build` の後にCLIをビルドし直してください。
-
-```sh
-cd web && npm ci && npm run build && cd ..
-cargo test --manifest-path cli/Cargo.toml
-cargo run --manifest-path cli/Cargo.toml -- build examples/login/specs --out examples/login/mock/spec
-```
-
-ブラウザの自動テストは、`web/` で実行します。必要なライブラリは開発コンテナに入っています。
-
-```sh
-npx playwright install chromium --only-shell   # 初回だけ
-npm test
-```
-
-PRを作成または更新すると、GitHub Actionsが同じテストを実行します。`main` への変更は、PRで取り込みます。
-
-### リリース
-
-1. `cli/Cargo.toml` の `version` を上げ、`cargo check --manifest-path cli/Cargo.toml` で `Cargo.lock` に反映して、PRで `main` に取り込む
-2. 取り込んだ後の `main` に、同じバージョンのタグを付けてpushする
-
-   ```sh
-   git switch main && git pull
-   git tag v0.1.0   # cli/Cargo.toml の version に合わせる
-   git push origin v0.1.0
-   ```
-
-テストに通ると、実行ファイルがReleasesに公開されます。
-
-要件と決定事項は [docs/requirements.md](docs/requirements.md) にあります。
+ビルド、テスト、リリースの手順は [CONTRIBUTING.md](CONTRIBUTING.md) にあります。
 
 ## 公開について
 
