@@ -9,6 +9,7 @@ export class ListPanel {
   readonly el = h("section", "list");
   private readonly moveButton = h("button", "move");
   private readonly body = h("div", "body");
+  private readonly tbody = h("tbody");
   private readonly rows = new Map<string, { row: HTMLElement; status: HTMLElement }>();
   /** 説明と自由項目の列。使っている行が1つもない列は隠す */
   private readonly columns = new Map<string, { cells: HTMLElement[]; keys: string[] }>();
@@ -57,6 +58,12 @@ export class ListPanel {
     }
   }
 
+  /** 行を keys の順に並べる。keys にない行は、その後ろに仕様データの順で並べる。 */
+  sort(keys: Iterable<string>): void {
+    const sorted = new Set([...keys, ...this.rows.keys()]);
+    this.tbody.append(...[...sorted].flatMap((key) => this.rows.get(key)?.row ?? []));
+  }
+
   select(selected: string | null): void {
     for (const [key, { row }] of this.rows) row.ariaSelected = String(key === selected);
   }
@@ -85,10 +92,9 @@ export class ListPanel {
     }
     const thead = h("thead");
     thead.append(head);
-    const tbody = h("tbody");
-    for (const [key, entry] of entries) tbody.append(this.row(key, entry));
+    for (const [key, entry] of entries) this.tbody.append(this.row(key, entry));
     const table = h("table", "specs");
-    table.append(thead, tbody);
+    table.append(thead, this.tbody);
     return table;
   }
 

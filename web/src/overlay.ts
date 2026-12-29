@@ -112,6 +112,8 @@ export class Overlay {
   private setListOpen(open: boolean): void {
     this.list.el.hidden = !open;
     if (open) {
+      // 開いている間に行が動かないよう、開くときにだけ、モックのHTMLに書かれた順に並べる
+      this.list.sort([...document.querySelectorAll(`[${ATTR}]`)].map((el) => el.getAttribute(ATTR)!));
       const scroller = this.scroller ?? document.scrollingElement;
       this.list.atTop = this.listHome === "top" || (scroller !== null && scrollEdge(scroller) === "bottom");
     }

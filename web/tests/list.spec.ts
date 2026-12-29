@@ -26,7 +26,7 @@ test.beforeEach(async ({ mock }) => {
 test("画面の情報と要素の仕様を表示する", async ({ mock }) => {
   await expect(mock.list).toContainText("テスト画面");
   await expect(mock.list.locator(".body > :not(table)")).toHaveText(["作成者担当者", "画面の説明。", "版初版"]);
-  await expect(mock.keys).toHaveText(["logo", "user", "submit", "notice", "not-in-mock", "in-dialog"]);
+  await expect(mock.keys).toHaveText(["logo", "user", "submit", "notice", "in-dialog", "not-in-mock"]);
   await expect(columns(mock)).toHaveText(["キー", "状態", "種別", "説明", "必須", "一覧だけ", "活性条件"]);
   await expect(mock.list).not.toContainText("送信ボタンの名称");
 });
@@ -207,9 +207,22 @@ test.describe("一覧の上下の位置", () => {
   });
 });
 
-test("部品ファイルの要素は、モックにあるものだけを共通ファイルの要素の前に載せる", async ({ mock }) => {
+test("部品ファイルの要素は、モックにあるものだけを載せ、共通ファイルの要素と区別せずHTMLの順に並べる", async ({ mock }) => {
   await mock.open("sub/page.html");
   await mock.button("一覧").click();
-  await expect(mock.keys).toHaveText(["order-number", "search"]);
+  await expect(mock.keys).toHaveText(["search", "order-number"]);
   await expect(mock.row("order-number")).toContainText("部品ファイルの説明。");
+});
+
+test("行の順は一覧を開くときに決め、開いている間は並べ替えない", async ({ mock }) => {
+  const before = ["logo", "user", "submit", "notice", "in-dialog", "not-in-mock"];
+  await expect(mock.keys).toHaveText(before);
+  await mock.page.evaluate(() => {
+    document.querySelector("main")!.insertAdjacentHTML("afterbegin", '<p data-spec="not-in-mock">追加</p>');
+  });
+  await expect(mock.row("not-in-mock").locator(".status")).toHaveText("");
+  await expect(mock.keys).toHaveText(before);
+  await mock.button("一覧").click();
+  await mock.button("一覧").click();
+  await expect(mock.keys).toHaveText(["not-in-mock", "logo", "user", "submit", "notice", "in-dialog"]);
 });
